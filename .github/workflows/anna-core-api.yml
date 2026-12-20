@@ -1,0 +1,25 @@
+name: anna-core-api
+
+on:
+  push:
+    paths: ['anna/services/core-api/**', 'anna/packages/api-contracts/**', '.github/workflows/anna-core-api.yml']
+  pull_request:
+    paths: ['anna/services/core-api/**', 'anna/packages/api-contracts/**', '.github/workflows/anna-core-api.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: anna/services/core-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B verify
