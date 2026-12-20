@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: anna-core-api
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+anna:
+  dialog:
+    # Anzahl der Nachrichten (User+Assistant), die für Anschlussfragen behalten werden.
+    max-context-messages: 6
+    max-conversations: 1000
+
+---
+spring:
+  config:
+    activate:
+      on-profile: scaleway
+
+anna:
+  scaleway:
+    # OpenAI-kompatibler Endpunkt der Scaleway Generative APIs – vor Nutzung verifizieren.
+    base-url: ${SCW_GENAI_BASE_URL:https://api.scaleway.ai/v1}
+    api-key: ${SCW_SECRET_KEY}
+    # Modell bewusst konfigurierbar; Auswahl ist offene Frage (Konzept §12.2 Nr. 3).
+    model: ${SCW_GENAI_MODEL:mistral-small-3.2-24b-instruct-2506}
+    timeout: 20s

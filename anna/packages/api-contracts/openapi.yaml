@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: Anna Core API
+  version: 0.1.0
+  description: |
+    Verträge zwischen Android-App, Familienportal und core-api.
+    Tenant-Kontext ergibt sich ausschließlich aus dem Bearer-Token.
+servers:
+  - url: http://localhost:8080
+    description: Lokal
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/dialog/turns:
+    post:
+      operationId: createDialogTurn
+      summary: Einen Dialogschritt verarbeiten (Phase 0 - Text, später Audio)
+      tags: [dialog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DialogTurnRequest' }
+      responses:
+        '200':
+          description: Antwort von Anna
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DialogTurnResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/reminders:
+    get:
+      operationId: listReminders
+      summary: Erinnerungen des Haushalts
+      tags: [reminder]
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Reminder' }
+    post:
+      operationId: createReminder
+      summary: Erinnerung anlegen
+      tags: [reminder]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReminderCreate' }
+      responses:
+        '201':
+          description: Angelegt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reminder' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/v1/devices/{deviceId}/heartbeat:
+    post:
+      operationId: deviceHeartbeat
+      summary: Gerätestatus melden (ohne Gesprächsinhalte)
+      tags: [device]
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceHeartbeat' }
+      responses:
+        '204': { description: Angenommen }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Problem:
+      description: Fehler (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    SupportProfile:
+      type: string
+      enum: [INDEPENDENT, ENHANCED_SUPPORT]
+      description: Bedienmodus, keine Diagnose.
+    DialogTurnRequest:
+      type: object
+      required: [deviceId, text]
+      properties:
+        deviceId: { type: string, maxLength: 64 }
+        conversationId:
+          type: string
+          description: Leer beim ersten Turn; Server vergibt eine ID.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Transkript (Phase 0). Audio-Upload folgt in v0.2.
+        locale: { type: string, default: de-DE }
+    DialogTurnResponse:
+      type: object
+      required: [conversationId, replyText]
+      properties:
+        conversationId: { type: string }
+        replyText: { type: string }
+        audioUrl:
+          type: [string, 'null']
+          description: Kurzlebige URL zur TTS-Ausgabe, falls erzeugt.
+        proposedAction:
+          oneOf:
+            - { $ref: '#/components/schemas/ProposedAction' }
+            - { type: 'null' }
+    ProposedAction:
+      type: object
+      description: Vom LLM vorgeschlagen, erfordert deterministische Prüfung/Bestätigung (ADR 0006).
+      required: [type, requiresConfirmation]
+      properties:
+        type: { type: string, enum: [CREATE_REMINDER, CALL_CONTACT, NONE] }
+        requiresConfirmation: { type: boolean }
+        parameters: { type: object, additionalProperties: true }
+    ReminderCreate:
+      type: object
+      required: [title, dueAt]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        dueAt: { type: string, format: date-time }
+        recurrence: { type: [string, 'null'], description: RFC 5545 RRULE }
+        spokenText: { type: [string, 'null'], maxLength: 500 }
+    Reminder:
+      allOf:
+        - $ref: '#/components/schemas/ReminderCreate'
+        - type: object
+          required: [id, createdBy]
+          properties:
+            id: { type: string }
+            createdBy: { type: string, enum: [SENIOR, FAMILY] }
+    DeviceHeartbeat:
+      type: object
+      required: [appVersion]
+      properties:
+        appVersion: { type: string }
+        batteryPercent: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        charging: { type: [boolean, 'null'] }
+        networkQuality: { type: string, enum: [GOOD, FAIR, POOR, OFFLINE] }
+        mode: { type: string, enum: [STANDARD, DEDICATED] }
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
